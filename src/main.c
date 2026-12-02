@@ -1,5 +1,6 @@
 #include <nvapi.h>
 #include <nvml.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -375,9 +376,13 @@ static bool enter_clockstate(unsigned int i, unsigned int pstateId, bool highPer
     gpuClock = (unsigned int) clockGpuHigh;
     memClock = (unsigned int) clockMemHigh;
   } else {
-    // Use the configured low performance clocks, or the lowest supported ones
+    // Use the configured low performance graphics clock, or the lowest supported one
     gpuClock = clockGpuLow != 0 ? (unsigned int) clockGpuLow : state->lowestGpuClock;
-    memClock = clockMemLow != 0 ? (unsigned int) clockMemLow : state->lowestMemClock;
+
+    // Use the configured low performance memory clock. Applications clocks set both domains at
+    // once, so they fall back to the lowest supported memory clock, while locked clocks keep the
+    // memory clock unmanaged when it is not configured
+    memClock = clockMemLow != 0 ? (unsigned int) clockMemLow : (state->useApplicationsClocks ? state->lowestMemClock : 0);
   }
 
   // Set the clocks of the GPU
@@ -490,24 +495,36 @@ static int run(int argc, char * argv[]) {
       if ((IS_OPTION("-cgh") || IS_OPTION("--clock-gpu-high")) && HAS_NEXT_ARG) {
         // Parse the integer option and store it in clockGpuHigh
         ASSERT_TRUE(parse_ulong(argv[++i], &clockGpuHigh), usage);
+
+        // Reject clocks that do not fit in the type used by NVML
+        ASSERT_TRUE(clockGpuHigh <= UINT_MAX, usage);
       }
 
       // Check if the option is "-cgl" or "--clock-gpu-low" and if there is a next argument
       if ((IS_OPTION("-cgl") || IS_OPTION("--clock-gpu-low")) && HAS_NEXT_ARG) {
         // Parse the integer option and store it in clockGpuLow
         ASSERT_TRUE(parse_ulong(argv[++i], &clockGpuLow), usage);
+
+        // Reject clocks that do not fit in the type used by NVML
+        ASSERT_TRUE(clockGpuLow <= UINT_MAX, usage);
       }
 
       // Check if the option is "-cmh" or "--clock-mem-high" and if there is a next argument
       if ((IS_OPTION("-cmh") || IS_OPTION("--clock-mem-high")) && HAS_NEXT_ARG) {
         // Parse the integer option and store it in clockMemHigh
         ASSERT_TRUE(parse_ulong(argv[++i], &clockMemHigh), usage);
+
+        // Reject clocks that do not fit in the type used by NVML
+        ASSERT_TRUE(clockMemHigh <= UINT_MAX, usage);
       }
 
       // Check if the option is "-cml" or "--clock-mem-low" and if there is a next argument
       if ((IS_OPTION("-cml") || IS_OPTION("--clock-mem-low")) && HAS_NEXT_ARG) {
         // Parse the integer option and store it in clockMemLow
         ASSERT_TRUE(parse_ulong(argv[++i], &clockMemLow), usage);
+
+        // Reject clocks that do not fit in the type used by NVML
+        ASSERT_TRUE(clockMemLow <= UINT_MAX, usage);
       }
 
       // Check if the option is "-dfs" or "("--disable-fan-script" and if there is a next argument
