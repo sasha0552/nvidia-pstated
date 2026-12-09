@@ -358,8 +358,9 @@ static int run(int argc, char * argv[]) {
       // Get PCI info
       NVML_CALL(nvmlDeviceGetPciInfo(nvmlDevices[i], &nvmlPciInfo), errored);
 
-      // Store bus id in nvmlIdentifiers array
-      nvmlIdentifiers[i] = nvmlPciInfo.bus;
+      // Store bus and slot: GPUs can share a bus (e.g. passed through
+      // to a VM), so the bus number alone does not identify one.
+      nvmlIdentifiers[i] = (nvmlPciInfo.bus << 8) | nvmlPciInfo.device;
 
       // Variable to hold bus id
       NvU32 nvapiBusId;
@@ -367,8 +368,14 @@ static int run(int argc, char * argv[]) {
       // Get bus id
       NVAPI_CALL(NvAPI_GPU_GetBusId(nvapiDevices[i], &nvapiBusId), errored);
 
-      // Store in nvapiIdentifiers array
-      nvapiIdentifiers[i] = nvapiBusId;
+      // Variable to hold slot id
+      NvU32 nvapiSlotId;
+
+      // Get slot id
+      NVAPI_CALL(NvAPI_GPU_GetBusSlotId(nvapiDevices[i], &nvapiSlotId), errored);
+
+      // Store bus and slot in nvapiIdentifiers array
+      nvapiIdentifiers[i] = (nvapiBusId << 8) | nvapiSlotId;
     }
 
     // Array to store NVAPI device handles in sorted order
@@ -376,6 +383,9 @@ static int run(int argc, char * argv[]) {
 
     // Step 2: Match and order NVAPI devices based on serial numbers
     for (unsigned int i = 0; i < deviceCount; i++) {
+      // Fall back to enumeration order if no identifier matches
+      sortedNvapiDevices[i] = nvapiDevices[i];
+
       for (unsigned int j = 0; j < deviceCount; j++) {
         // Compare NVML and NVAPI identifiers
         if (nvmlIdentifiers[i] == nvapiIdentifiers[j]) {
