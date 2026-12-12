@@ -10,14 +10,14 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         build_type: [Release]
 
         include:
           - os: windows-latest
             c_compiler: cl
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             c_compiler: gcc
 
     steps:
@@ -26,15 +26,17 @@ jobs:
 
       - if: runner.os == 'Linux'
         name: Install CUDA toolkit on Linux
-        uses: Jimver/cuda-toolkit@v0.2.23
+        uses: Jimver/cuda-toolkit@v0.2.36
         with:
+          cuda: '12.9.2'
           method: network
           sub-packages: '["nvcc", "nvml-dev"]'
 
       - if: runner.os == 'Windows'
         name: Install CUDA toolkit on Windows
-        uses: Jimver/cuda-toolkit@v0.2.23
+        uses: Jimver/cuda-toolkit@v0.2.36
         with:
+          cuda: '12.9.2'
           method: network
           sub-packages: '["cudart", "nvcc", "nvml_dev"]'
 
