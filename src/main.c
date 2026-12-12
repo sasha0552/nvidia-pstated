@@ -122,6 +122,9 @@ static bool clockMode = false;
 // Flag indicating whether memory clocks are managed in clock mode
 static bool manageMemoryClocks = false;
 
+// Flag indicating whether the clocks may have been changed and have to be restored on exit
+static bool clocksChanged = false;
+
 // Variables to store the clocks used in clock mode
 static unsigned long clockGpuHigh = CLOCK_GPU_HIGH;
 static unsigned long clockGpuLow = CLOCK_GPU_LOW;
@@ -889,6 +892,9 @@ static int run(int argc, char * argv[]) {
       }
     }
 
+    // From here on, the clocks may be locked, so they have to be restored on exit
+    clocksChanged = clockMode;
+
     // Iterate through each GPU
     for (unsigned int i = 0; i < deviceCount; i++) {
       // Switch to low performance state
@@ -1095,6 +1101,9 @@ static int run(int argc, char * argv[]) {
       ASSERT_TRUE(invoke_fan_script(true, enableFanScript), errored);
     }
 
+    // The clocks are restored, so they do not have to be restored again on error
+    clocksChanged = false;
+
     // Notify about the exit
     printf("Exiting...\n");
 
@@ -1106,6 +1115,19 @@ static int run(int argc, char * argv[]) {
   /***** APPLICATION ERROR OCCURRED *****/
   {
     errorOccurred = true;
+
+    // Locked clocks outlive the process, so restore them before exiting, as the GPUs would
+    // otherwise stay at the low performance clocks until they are reset by hand
+    if (clocksChanged) {
+      // Restore them only once, even if this section is reached again
+      clocksChanged = false;
+
+      // Iterate through each GPU
+      for (unsigned int i = 0; i < deviceCount; i++) {
+        // Restore the default clocks, ignoring failures to try every GPU
+        reset_clockstate(i);
+      }
+    }
   }
 
   cleanup:
